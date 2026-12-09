@@ -1,0 +1,23 @@
+# Secrets & environment variables
+.env
+.env.*
+*.key
+*.pem
+
+# Large AI model weights & binaries
+*.safetensors
+*.gguf
+*.ckpt
+*.pt
+*.pth
+*.bin
+*.onnx
+*.zip
+*.exe
+*.dll
+
+# Logs & temporary files
+*.log
+outputs/
+models/
+downloads/
