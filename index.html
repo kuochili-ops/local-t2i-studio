@@ -562,11 +562,11 @@
 
           <div id="strengthWrap" class="strength-wrap">
             <div class="strength-head">
-              <span>參考圖變化強度（Strength）</span>
-              <strong id="strengthVal">0.65</strong>
+              <span>參考圖變化強度（Denoising Strength）</span>
+              <strong id="strengthVal">0.55</strong>
             </div>
-            <input id="strength" type="range" min="0.20" max="0.95" step="0.05" value="0.65" />
-            <div class="hint">數值越低越接近原圖構圖（約 0.35）；數值越高 AI 重繪自由度越大（約 0.80）</div>
+            <input id="strength" type="range" min="0.25" max="0.90" step="0.05" value="0.55" />
+            <div class="hint">0.35～0.50 保留原圖構圖微調；0.55～0.70 轉換風格（推薦）；0.75 以上大幅重繪</div>
           </div>
         </div>
 
@@ -696,10 +696,17 @@
       historyGrid: document.getElementById('historyGrid'),
     };
 
-    // 載入已儲存的連線設定
+    // 載入已儲存的連線設定（若直接從本機/區網 HTTP 伺服器開啟，預設自動連同一個來源，方便手機免設定直連）
+    const defaultOrigin =
+      window.location.protocol === 'http:' && window.location.host
+        ? window.location.origin
+        : 'http://127.0.0.1:1234';
     const savedBase = localStorage.getItem('local_t2i_api_base');
     const savedKey = localStorage.getItem('local_t2i_api_key');
-    if (savedBase) els.apiBase.value = savedBase;
+    els.apiBase.value =
+      window.location.protocol === 'http:' && window.location.host
+        ? defaultOrigin
+        : (savedBase || defaultOrigin);
     if (savedKey) els.apiKey.value = savedKey;
 
     els.apiBase.addEventListener('change', () => {
@@ -725,6 +732,7 @@
     let currentModelId = 'sd-cpp-local';
     let currentImageUrl = '';
     let refImageBlob = null;
+    let refImageDataUrl = '';
     let refImagePreviewUrl = '';
     const historyItems = [];
 
@@ -754,10 +762,12 @@
             canvas.height = h;
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, w, h);
+            const pngDataUrl = canvas.toDataURL('image/png');
             canvas.toBlob((blob) => {
               if (!blob) return reject(new Error('圖片轉換失敗'));
               if (refImagePreviewUrl) URL.revokeObjectURL(refImagePreviewUrl);
               refImageBlob = blob;
+              refImageDataUrl = pngDataUrl;
               refImagePreviewUrl = URL.createObjectURL(blob);
               els.refThumb.src = refImagePreviewUrl;
               els.refName.textContent = displayName;
@@ -779,6 +789,7 @@
     function clearReferenceImage() {
       if (refImagePreviewUrl) URL.revokeObjectURL(refImagePreviewUrl);
       refImageBlob = null;
+      refImageDataUrl = '';
       refImagePreviewUrl = '';
       els.refFileInput.value = '';
       els.refPreviewWrap.classList.remove('show');
@@ -997,23 +1008,39 @@
           ? '正在依參考照片重繪生成中...'
           : '正在本機運算生成中...';
 
-        // stable-diffusion.cpp sd-server 透過 <sd_cpp_extra_args> 控制步數、強度與種子
-        let finalPrompt = effectivePrompt;
-        const isLocal = getBaseUrl().includes('127.0.0.1') || getBaseUrl().includes('localhost');
-        if (isLocal) {
-          const extra = { steps, cfg_scale: cfgScale };
-          if (isImg2Img) extra.strength = strengthVal;
-          if (!Number.isNaN(seedVal) && seedVal >= 0) extra.seed = seedVal;
-          if (effectiveNeg) extra.negative_prompt = effectiveNeg;
-          finalPrompt = `${effectivePrompt} <sd_cpp_extra_args>${JSON.stringify(extra)}</sd_cpp_extra_args>`;
-        }
+        const [reqW, reqH] = size.split('x').map((v) => parseInt(v, 10) || 512);
+        const isSdServer =
+          !els.apiKey.value.trim() ||
+          getBaseUrl().includes('127.0.0.1') ||
+          getBaseUrl().includes('localhost') ||
+          /^http:\/\/(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.|[a-zA-Z0-9-]+\.local)/.test(getBaseUrl());
 
         let res;
-        if (isImg2Img) {
+        let imageUrl = '';
+
+        if (isImg2Img && isSdServer) {
+          // 使用 sd-server 內建的 /sdapi/v1/img2img，真正將參考圖設為 init_image 並套用 denoising_strength
+          res = await fetch(`${getBaseUrl()}/sdapi/v1/img2img`, {
+            method: 'POST',
+            headers: buildHeaders(true),
+            body: JSON.stringify({
+              prompt: effectivePrompt,
+              negative_prompt: effectiveNeg,
+              init_images: [refImageDataUrl],
+              denoising_strength: strengthVal,
+              steps,
+              cfg_scale: cfgScale,
+              width: reqW,
+              height: reqH,
+              seed: Number.isNaN(seedVal) ? -1 : seedVal,
+              batch_size: 1,
+            }),
+          });
+        } else if (isImg2Img) {
           const formData = new FormData();
           formData.append('image[]', refImageBlob, 'reference.png');
           formData.append('model', currentModelId);
-          formData.append('prompt', finalPrompt);
+          formData.append('prompt', effectivePrompt);
           formData.append('n', '1');
           formData.append('size', size);
           formData.append('output_format', 'png');
@@ -1025,6 +1052,13 @@
             body: formData,
           });
         } else {
+          let finalPrompt = effectivePrompt;
+          if (isSdServer) {
+            const extra = { steps, cfg_scale: cfgScale };
+            if (!Number.isNaN(seedVal) && seedVal >= 0) extra.seed = seedVal;
+            if (effectiveNeg) extra.negative_prompt = effectiveNeg;
+            finalPrompt = `${effectivePrompt} <sd_cpp_extra_args>${JSON.stringify(extra)}</sd_cpp_extra_args>`;
+          }
           res = await fetch(`${getBaseUrl()}/v1/images/generations`, {
             method: 'POST',
             headers: buildHeaders(true),
@@ -1045,12 +1079,14 @@
         }
 
         const data = await res.json();
-        const first = data?.data?.[0];
-        let imageUrl = '';
-        if (first?.b64_json) {
-          imageUrl = `data:image/png;base64,${first.b64_json}`;
-        } else if (first?.url) {
-          imageUrl = first.url;
+        if (Array.isArray(data?.images) && data.images[0]) {
+          imageUrl = data.images[0].startsWith('data:')
+            ? data.images[0]
+            : `data:image/png;base64,${data.images[0]}`;
+        } else if (data?.data?.[0]?.b64_json) {
+          imageUrl = `data:image/png;base64,${data.data[0].b64_json}`;
+        } else if (data?.data?.[0]?.url) {
+          imageUrl = data.data[0].url;
         } else {
           throw new Error('回傳格式中找不到圖片資料。');
         }
