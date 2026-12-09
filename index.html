@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>在地 AI 文字生圖工作站 | Local T2I Studio</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: rgba(18, 25, 45, 0.85);
+      --panel-border: rgba(148, 163, 184, 0.18);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --input-bg: rgba(15, 23, 42, 0.9);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(900px 500px at 10% -10%, rgba(56, 189, 248, 0.16), transparent 60%),
+        radial-gradient(800px 500px at 95% 10%, rgba(129, 140, 248, 0.16), transparent 60%),
+        var(--bg);
+      padding: 24px 16px 48px;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .title-group h1 {
+      margin: 0;
+      font-size: 1.55rem;
+      font-weight: 700;
+      background: linear-gradient(90deg, #e2e8f0, #7dd3fc, #a5b4fc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .title-group p {
+      margin: 4px 0 0;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: border-color 0.2s, transform 0.15s;
+    }
+    .status-pill:hover {
+      border-color: rgba(56, 189, 248, 0.5);
+      transform: translateY(-1px);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--warn);
+      box-shadow: 0 0 8px currentColor;
+    }
+    .dot.ok { background: var(--ok); color: var(--ok); }
+    .dot.err { background: var(--err); color: var(--err); }
+    .dot.checking { background: var(--warn); color: var(--warn); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 860px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: var(--radius);
+      padding: 20px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    .banner {
+      display: none;
+      margin-bottom: 16px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      background: rgba(245, 158, 11, 0.1);
+      color: #fde68a;
+      font-size: 0.88rem;
+      line-height: 1.55;
+    }
+    .banner.show { display: block; }
+    .banner code {
+      background: rgba(0, 0, 0, 0.35);
+      padding: 2px 6px;
+      border-radius: 6px;
+      color: #fff;
+    }
+
+    label {
+      display: block;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+    }
+
+    textarea, input, select {
+      width: 100%;
+      background: var(--input-bg);
+      color: var(--text);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.93rem;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    textarea:focus, input:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+    }
+    textarea {
+      resize: vertical;
+      min-height: 98px;
+      line-height: 1.5;
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 10px 0 16px;
+    }
+
+    .chip {
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      color: #bae6fd;
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+    .chip:hover {
+      background: rgba(56, 189, 248, 0.22);
+      transform: translateY(-1px);
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .row-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    @media (max-width: 520px) {
+      .row-2, .row-3 { grid-template-columns: 1fr; }
+    }
+
+    details {
+      margin: 12px 0 16px;
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      background: rgba(15, 23, 42, 0.45);
+    }
+    summary {
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: #cbd5e1;
+      user-select: none;
+    }
+    details[open] summary { margin-bottom: 12px; }
+
+    .btn-primary {
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      padding: 13px 18px;
+      font-size: 1rem;
+      font-weight: 700;
+      color: #082f49;
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.15s, box-shadow 0.2s;
+      box-shadow: 0 8px 24px rgba(56, 189, 248, 0.28);
+    }
+    .btn-primary:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 28px rgba(56, 189, 248, 0.38);
+    }
+    .btn-primary:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      border: 1px solid var(--panel-border);
+      background: rgba(30, 41, 59, 0.8);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .btn-secondary:hover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.14);
+    }
+
+    .preview-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px dashed rgba(148, 163, 184, 0.3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .preview-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: none;
+    }
+    .preview-box img.show { display: block; }
+
+    .placeholder {
+      text-align: center;
+      color: var(--muted);
+      padding: 24px;
+      font-size: 0.92rem;
+      line-height: 1.6;
+    }
+
+    .loader {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: rgba(11, 16, 32, 0.82);
+      backdrop-filter: blur(4px);
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      text-align: center;
+      padding: 20px;
+    }
+    .loader.show { display: flex; }
+
+    .spinner {
+      width: 44px;
+      height: 44px;
+      border: 4px solid rgba(56, 189, 248, 0.2);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 14px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .error-msg {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+      font-size: 0.86rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+    .error-msg.show { display: block; }
+
+    .history-section {
+      margin-top: 20px;
+    }
+    .history-title {
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin: 0 0 10px;
+    }
+    .history-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+      gap: 10px;
+    }
+    .thumb {
+      aspect-ratio: 1 / 1;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 2px solid transparent;
+      cursor: pointer;
+      background: rgba(15, 23, 42, 0.8);
+      transition: transform 0.15s, border-color 0.15s;
+    }
+    .thumb:hover { transform: scale(1.03); border-color: var(--accent); }
+    .thumb.active { border-color: var(--accent); }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    .hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>在地 AI 文字生圖工作站</h1>
+        <p>由本機 stable-diffusion.cpp（SD-Turbo + Vulkan 內顯加速）驅動，支援桌面與 GitHub Pages</p>
+      </div>
+      <button id="statusBtn" class="status-pill" type="button" title="點擊重新檢測本機伺服器連線">
+        <span id="statusDot" class="dot checking"></span>
+        <span id="statusText">正在偵測本機伺服器...</span>
+      </button>
+    </header>
+
+    <div id="offlineBanner" class="banner">
+      <strong>尚未偵測到本機生圖伺服器（預設 <code>http://127.0.0.1:1234</code>）</strong><br />
+      請先雙擊桌面上的 <code>啟動本機生圖伺服器.bat</code>，待黑色視窗顯示開始監聽後，點右上角狀態燈即可連線生圖。
+      （也可於下方「連線設定」改連其他 OpenAI 相容生圖 API。）
+    </div>
+
+    <div class="grid">
+      <!-- 左側：控制面板 -->
+      <section class="card">
+        <label for="prompt">提示詞（Prompt，建議使用英文以獲得最佳 SD-Turbo 效果）</label>
+        <textarea id="prompt" placeholder="例如：a cute shiba inu dog wearing sunglasses sitting in a cozy Taipei cafe, warm sunlight, highly detailed, digital art">a cute shiba inu dog wearing sunglasses sitting in a cozy Taipei cafe, warm sunlight, highly detailed, digital art</textarea>
+
+        <div class="presets">
+          <button class="chip" type="button" data-prompt="a cute shiba inu dog wearing sunglasses sitting in a cozy Taipei cafe, warm sunlight, highly detailed, digital art">台北咖啡廳柴犬</button>
+          <button class="chip" type="button" data-prompt="cyberpunk night market in Taiwan, glowing neon signs, rain reflections on street, cinematic lighting, highly detailed">賽博龐克夜市</button>
+          <button class="chip" type="button" data-prompt="studio ghibli style peaceful mountain village at sunset, lush green hills, fluffy clouds, anime art">吉卜力風格山城</button>
+          <button class="chip" type="button" data-prompt="watercolor illustration of a fluffy white cat under cherry blossom trees, soft pastel colors, dreamy atmosphere">水彩櫻花貓咪</button>
+        </div>
+
+        <div class="row-2">
+          <div>
+            <label for="size">圖片尺寸</label>
+            <select id="size">
+              <option value="512x512" selected>512 × 512（推薦）</option>
+              <option value="384x384">384 × 384（較快預覽）</option>
+              <option value="512x768">512 × 768（直式）</option>
+              <option value="768x512">768 × 512（橫式）</option>
+            </select>
+          </div>
+          <div>
+            <label for="steps">推論步數（SD-Turbo 建議 1–4）</label>
+            <input id="steps" type="number" min="1" max="30" value="4" />
+          </div>
+        </div>
+
+        <details>
+          <summary>進階參數與連線設定</summary>
+          <div class="row-2">
+            <div>
+              <label for="cfgScale">CFG Scale（SD-Turbo 建議 1.0）</label>
+              <input id="cfgScale" type="number" step="0.5" min="1" max="15" value="1.0" />
+            </div>
+            <div>
+              <label for="seed">隨機種子 Seed（-1 為隨機）</label>
+              <input id="seed" type="number" value="-1" />
+            </div>
+          </div>
+
+          <div style="margin-bottom: 12px;">
+            <label for="negPrompt">負向提示詞（Negative Prompt，可留空）</label>
+            <input id="negPrompt" type="text" placeholder="blurry, low quality, deformed" value="" />
+          </div>
+
+          <div class="row-2">
+            <div>
+              <label for="apiBase">API 伺服器位址</label>
+              <input id="apiBase" type="text" value="http://127.0.0.1:1234" />
+              <div class="hint">本機預設為 http://127.0.0.1:1234</div>
+            </div>
+            <div>
+              <label for="apiKey">API Key（本機留空即可）</label>
+              <input id="apiKey" type="password" placeholder="僅連外部 API 時填寫" />
+              <div class="hint">只儲存在本機瀏覽器 localStorage</div>
+            </div>
+          </div>
+        </details>
+
+        <button id="generateBtn" class="btn-primary" type="button">開始生成圖片</button>
+        <div id="errorBox" class="error-msg"></div>
+      </section>
+
+      <!-- 右側：預覽與畫廊 -->
+      <section class="card">
+        <div class="preview-box">
+          <div id="placeholder" class="placeholder">
+            尚未生成圖片<br />
+            輸入提示詞並點擊「開始生成圖片」<br />
+            <span style="font-size: 0.8rem;">（Intel N100 + UHD 內顯約需 40～80 秒／張）</span>
+          </div>
+          <img id="resultImg" alt="生成的圖片" />
+          <div id="loader" class="loader">
+            <div class="spinner"></div>
+            <div id="loaderText" style="font-weight: 600;">正在本機運算生成中...</div>
+            <div id="timerText" style="font-size: 0.86rem; color: var(--muted);">已耗時 0.0 秒</div>
+          </div>
+        </div>
+
+        <div class="meta-bar">
+          <span id="metaText">等待生成</span>
+          <div class="actions">
+            <button id="downloadBtn" class="btn-secondary" type="button" disabled>下載 PNG</button>
+            <button id="copyPromptBtn" class="btn-secondary" type="button">複製提示詞</button>
+          </div>
+        </div>
+
+        <div id="historySection" class="history-section" style="display: none;">
+          <div class="history-title">本次生成紀錄</div>
+          <div id="historyGrid" class="history-grid"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const els = {
+      statusBtn: document.getElementById('statusBtn'),
+      statusDot: document.getElementById('statusDot'),
+      statusText: document.getElementById('statusText'),
+      offlineBanner: document.getElementById('offlineBanner'),
+      prompt: document.getElementById('prompt'),
+      size: document.getElementById('size'),
+      steps: document.getElementById('steps'),
+      cfgScale: document.getElementById('cfgScale'),
+      seed: document.getElementById('seed'),
+      negPrompt: document.getElementById('negPrompt'),
+      apiBase: document.getElementById('apiBase'),
+      apiKey: document.getElementById('apiKey'),
+      generateBtn: document.getElementById('generateBtn'),
+      errorBox: document.getElementById('errorBox'),
+      placeholder: document.getElementById('placeholder'),
+      resultImg: document.getElementById('resultImg'),
+      loader: document.getElementById('loader'),
+      timerText: document.getElementById('timerText'),
+      metaText: document.getElementById('metaText'),
+      downloadBtn: document.getElementById('downloadBtn'),
+      copyPromptBtn: document.getElementById('copyPromptBtn'),
+      historySection: document.getElementById('historySection'),
+      historyGrid: document.getElementById('historyGrid'),
+    };
+
+    // 載入已儲存的連線設定
+    const savedBase = localStorage.getItem('local_t2i_api_base');
+    const savedKey = localStorage.getItem('local_t2i_api_key');
+    if (savedBase) els.apiBase.value = savedBase;
+    if (savedKey) els.apiKey.value = savedKey;
+
+    els.apiBase.addEventListener('change', () => {
+      localStorage.setItem('local_t2i_api_base', els.apiBase.value.trim());
+      checkHealth();
+    });
+    els.apiKey.addEventListener('change', () => {
+      localStorage.setItem('local_t2i_api_key', els.apiKey.value.trim());
+    });
+
+    // 範例提示詞按鈕
+    document.querySelectorAll('.chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        els.prompt.value = btn.dataset.prompt;
+        els.prompt.focus();
+      });
+    });
+
+    let currentModelId = 'sd-cpp-local';
+    let currentImageUrl = '';
+    const historyItems = [];
+
+    function getBaseUrl() {
+      return els.apiBase.value.trim().replace(/\/+$/, '');
+    }
+
+    function buildHeaders() {
+      const headers = { 'Content-Type': 'application/json' };
+      const key = els.apiKey.value.trim();
+      if (key) headers['Authorization'] = `Bearer ${key}`;
+      return headers;
+    }
+
+    function showError(msg) {
+      if (!msg) {
+        els.errorBox.textContent = '';
+        els.errorBox.classList.remove('show');
+        return;
+      }
+      els.errorBox.textContent = msg;
+      els.errorBox.classList.add('show');
+    }
+
+    async function checkHealth() {
+      els.statusDot.className = 'dot checking';
+      els.statusText.textContent = '正在偵測伺服器...';
+      try {
+        const controller = new AbortController();
+        const tid = setTimeout(() => controller.abort(), 3500);
+        const res = await fetch(`${getBaseUrl()}/v1/models`, {
+          headers: buildHeaders(),
+          signal: controller.signal,
+        });
+        clearTimeout(tid);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data?.data?.[0]?.id) currentModelId = data.data[0].id;
+        els.statusDot.className = 'dot ok';
+        els.statusText.textContent = `已連線 (${currentModelId})`;
+        els.offlineBanner.classList.remove('show');
+        return true;
+      } catch (err) {
+        els.statusDot.className = 'dot err';
+        els.statusText.textContent = '本機伺服器未啟動（點此重測）';
+        els.offlineBanner.classList.add('show');
+        return false;
+      }
+    }
+
+    els.statusBtn.addEventListener('click', checkHealth);
+
+    function selectHistory(item) {
+      currentImageUrl = item.dataUrl;
+      els.resultImg.src = item.dataUrl;
+      els.resultImg.classList.add('show');
+      els.placeholder.style.display = 'none';
+      els.metaText.textContent = `${item.size} · ${item.steps} 步 · 耗時 ${item.elapsed} 秒`;
+      els.downloadBtn.disabled = false;
+
+      document.querySelectorAll('.thumb').forEach((t, idx) => {
+        t.classList.toggle('active', historyItems[idx] === item);
+      });
+    }
+
+    function renderHistory() {
+      if (historyItems.length === 0) return;
+      els.historySection.style.display = 'block';
+      els.historyGrid.innerHTML = '';
+      historyItems.forEach((item) => {
+        const div = document.createElement('div');
+        div.className = 'thumb' + (item.dataUrl === currentImageUrl ? ' active' : '');
+        const img = document.createElement('img');
+        img.src = item.dataUrl;
+        img.alt = item.prompt;
+        div.title = `${item.prompt} (${item.elapsed}s)`;
+        div.appendChild(img);
+        div.addEventListener('click', () => selectHistory(item));
+        els.historyGrid.appendChild(div);
+      });
+    }
+
+    async function generateImage() {
+      const rawPrompt = els.prompt.value.trim();
+      if (!rawPrompt) {
+        showError('請先輸入提示詞。');
+        return;
+      }
+
+      showError('');
+      els.generateBtn.disabled = true;
+      els.loader.classList.add('show');
+
+      const steps = Math.max(1, parseInt(els.steps.value, 10) || 4);
+      const cfgScale = parseFloat(els.cfgScale.value) || 1.0;
+      const seedVal = parseInt(els.seed.value, 10);
+      const negPrompt = els.negPrompt.value.trim();
+      const size = els.size.value;
+
+      // stable-diffusion.cpp sd-server 支援透過 <sd_cpp_extra_args> 覆寫步數與種子
+      let finalPrompt = rawPrompt;
+      const isLocal = getBaseUrl().includes('127.0.0.1') || getBaseUrl().includes('localhost');
+      if (isLocal) {
+        const extra = { steps, cfg_scale: cfgScale };
+        if (!Number.isNaN(seedVal) && seedVal >= 0) extra.seed = seedVal;
+        if (negPrompt) extra.negative_prompt = negPrompt;
+        finalPrompt = `${rawPrompt} <sd_cpp_extra_args>${JSON.stringify(extra)}</sd_cpp_extra_args>`;
+      }
+
+      const start = performance.now();
+      const timer = setInterval(() => {
+        const sec = ((performance.now() - start) / 1000).toFixed(1);
+        els.timerText.textContent = `已耗時 ${sec} 秒`;
+      }, 200);
+
+      try {
+        const res = await fetch(`${getBaseUrl()}/v1/images/generations`, {
+          method: 'POST',
+          headers: buildHeaders(),
+          body: JSON.stringify({
+            model: currentModelId,
+            prompt: finalPrompt,
+            n: 1,
+            size,
+            output_format: 'png',
+            response_format: 'b64_json',
+          }),
+        });
+
+        if (!res.ok) {
+          const text = await res.text();
+          throw new Error(`伺服器回傳錯誤 (${res.status})：\n${text}`);
+        }
+
+        const data = await res.json();
+        const first = data?.data?.[0];
+        let imageUrl = '';
+        if (first?.b64_json) {
+          imageUrl = `data:image/png;base64,${first.b64_json}`;
+        } else if (first?.url) {
+          imageUrl = first.url;
+        } else {
+          throw new Error('回傳格式中找不到圖片資料。');
+        }
+
+        const elapsed = ((performance.now() - start) / 1000).toFixed(1);
+        const item = { dataUrl: imageUrl, prompt: rawPrompt, size, steps, elapsed };
+        historyItems.unshift(item);
+        selectHistory(item);
+        renderHistory();
+      } catch (err) {
+        showError(
+          `生成失敗：${err.message}\n\n請確認已雙擊桌面「啟動本機生圖伺服器.bat」，且伺服器正在執行。`
+        );
+      } finally {
+        clearInterval(timer);
+        els.loader.classList.remove('show');
+        els.generateBtn.disabled = false;
+      }
+    }
+
+    els.generateBtn.addEventListener('click', generateImage);
+
+    els.downloadBtn.addEventListener('click', () => {
+      if (!currentImageUrl) return;
+      const a = document.createElement('a');
+      a.href = currentImageUrl;
+      a.download = `local-t2i-${Date.now()}.png`;
+      a.click();
+    });
+
+    els.copyPromptBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(els.prompt.value);
+        const old = els.copyPromptBtn.textContent;
+        els.copyPromptBtn.textContent = '已複製！';
+        setTimeout(() => (els.copyPromptBtn.textContent = old), 1200);
+      } catch {
+        showError('無法存取剪貼簿，請手動複製。');
+      }
+    });
+
+    // 支援 Ctrl+Enter 快速生成
+    els.prompt.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !els.generateBtn.disabled) {
+        generateImage();
+      }
+    });
+
+    checkHealth();
+  </script>
+</body>
+</html>
