@@ -36,6 +36,6 @@ if not exist "%MODEL_FILE%" (
 echo Starting server and waiting for port %PORT% to be ready...
 start "" /b powershell -NoProfile -Command "for ($i = 0; $i -lt 60; $i++) { try { $c = New-Object Net.Sockets.TcpClient('127.0.0.1', %PORT%); $c.Close(); Start-Process '%URL%'; break } catch { Start-Sleep -Milliseconds 500 } }"
 
-"%SERVER_EXE%" --listen-ip 127.0.0.1 --listen-port %PORT% --cors-origins "*,null,https://kuochili-ops.github.io" --serve-html-path "%HTML_FILE%" -m "%MODEL_FILE%" --backend te=cpu,diffusion=Vulkan0,vae=Vulkan0 --type q8_0 --steps 4 --cfg-scale 1.0 --sampling-method euler_a
+"%SERVER_EXE%" --listen-ip 127.0.0.1 --listen-port %PORT% --cors-origins "*,null,https://kuochili-ops.github.io" --serve-html-path "%HTML_FILE%" -m "%MODEL_FILE%" --backend Vulkan0 --weight-residency-ttl 180 --type q8_0 --steps 4 --cfg-scale 1.0 --sampling-method euler_a
 
 pause
