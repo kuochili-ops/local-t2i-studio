@@ -14,9 +14,13 @@ if %errorlevel%==0 (
   exit /b 0
 )
 
+for /f "usebackq delims=" %%I in (`powershell -NoProfile -Command "(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object -First 1 -ExpandProperty IPAddress)"`) do set "LAN_IP=%%I"
+
 echo ========================================================
 echo   Local AI Text-to-Image Server (SD-Turbo + Vulkan)
-echo   URL : %URL%
+echo   PC URL    : %URL%
+if defined LAN_IP echo   Phone URL : http://%LAN_IP%:%PORT%
+echo   mDNS URL  : http://%COMPUTERNAME%.local:%PORT%
 echo   Keep this window open while generating images.
 echo ========================================================
 echo.
@@ -36,6 +40,6 @@ if not exist "%MODEL_FILE%" (
 echo Starting server and waiting for port %PORT% to be ready...
 start "" /b powershell -NoProfile -Command "for ($i = 0; $i -lt 60; $i++) { try { $c = New-Object Net.Sockets.TcpClient('127.0.0.1', %PORT%); $c.Close(); Start-Process '%URL%'; break } catch { Start-Sleep -Milliseconds 500 } }"
 
-"%SERVER_EXE%" --listen-ip 127.0.0.1 --listen-port %PORT% --cors-origins "*,null,https://kuochili-ops.github.io" --serve-html-path "%HTML_FILE%" -m "%MODEL_FILE%" --backend Vulkan0 --weight-residency-ttl 180 --type q8_0 --steps 4 --cfg-scale 1.0 --sampling-method euler_a
+"%SERVER_EXE%" --listen-ip 0.0.0.0 --listen-port %PORT% --cors-origins "*,null,https://kuochili-ops.github.io" --serve-html-path "%HTML_FILE%" -m "%MODEL_FILE%" --backend Vulkan0 --weight-residency-ttl 180 --type q8_0 --steps 4 --cfg-scale 1.0 --sampling-method euler_a
 
 pause
